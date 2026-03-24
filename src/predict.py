@@ -1,23 +1,16 @@
-import joblib
-import numpy as np
-import os
+import pickle
+import pandas as pd
 
-from .config import MODEL_PATH
-from .train_model import train_and_save
+def predict_student(input_data):
 
+    model = pickle.load(open("model/model.pkl", "rb"))
+    columns = pickle.load(open("model/columns.pkl", "rb"))
 
-def load_model():
+    df = pd.DataFrame([input_data])
+    df = pd.get_dummies(df)
 
-    if not os.path.exists(MODEL_PATH):
-        print("Model not found → training...")
-        train_and_save()
+    df = df.reindex(columns=columns, fill_value=0)
 
-    return joblib.load(MODEL_PATH)
+    prediction = model.predict(df)[0]
 
-
-model = load_model()
-
-
-def predict_student(data):
-    data = np.array(data).reshape(1, -1)
-    return model.predict(data)[0]
+    return round(prediction, 2)

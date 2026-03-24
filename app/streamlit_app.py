@@ -3,129 +3,98 @@ import os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 import streamlit as st
+from src.train_model import train_model
+
+
 import pandas as pd
-import matplotlib.pyplot as plt
 
 from src.predict import predict_student
-from src.evaluate import detect_weakness, get_study_advice
-from src.config import DATA_PATH
+from src.chatbot import explain_prediction
 
-# ---------------- LOGIN SYSTEM ----------------
-# def login():
+st.set_page_config(page_title="AI Student Dashboard", layout="wide")
 
-#     st.title("🔐 Student Login")
+# 🎨 PREMIUM UI
+st.markdown("""
+<style>
+.main {
+    background-color: #0E1117;
+    color: white;
+}
+.stButton>button {
+    background-color: #4CAF50;
+    color: white;
+    border-radius: 10px;
+}
+</style>
+""", unsafe_allow_html=True)
 
-#     username = st.text_input("Username")
-#     password = st.text_input("Password", type="password")
+# SIDEBAR
+st.sidebar.title("🚀 AI Dashboard")
+section = st.sidebar.radio("", ["Upload & Train", "Dashboard", "Prediction + AI"])
 
-#     if st.button("Login"):
+#  UPLOAD 
+if section == "Upload & Train":
 
-#         if username == "admin" and password == "1234":
-#             st.session_state["logged_in"] = True
-#         else:
-#             st.error("Invalid credentials")
+    st.title("📂 Upload Kaggle Dataset")
 
+    file = st.file_uploader("Upload CSV", type=["csv"])
 
-# if "logged_in" not in st.session_state:
-#     st.session_state["logged_in"] = False
+    if file:
+        df = pd.read_csv(file)
+        st.success("Dataset Loaded ✅")
+        st.dataframe(df.head())
 
-# if not st.session_state["logged_in"]:
-#     login()
-#     st.stop()
-# ---------------------- PAGE CONFIG ----------------------
-st.set_page_config(page_title=" Student System", layout="wide")
+        if st.button("Train Model"):
+            r2 = train_model(df)
+            st.success(f"Model Trained! R² Score: {r2}")
 
-st.title("🎓 AI Student Performance System")
+# DASHBOARD
+elif section == "Dashboard":
 
+    st.title("📊 Data Dashboard")
 
-# ---------------------- SIDEBAR ----------------------
-# st.sidebar.header("📌 Navigation")
-section = st.sidebar.radio("", ["Dashboard", "Prediction", "Insights"])
+    file = st.file_uploader("Upload CSV for Dashboard", type=["csv"])
 
+    if file:
+        df = pd.read_csv(file)
 
-# ====================== DASHBOARD ======================
-if section == "Dashboard":
+        col1, col2 = st.columns(2)
 
-    st.header("📊 Student Data Dashboard")
+        col1.metric("Total Students", len(df))
+        col2.metric("Avg Math Score", round(df["math_score"].mean(), 2))
 
-    df = pd.read_csv(DATA_PATH)
+        st.subheader("📈 Score Distribution")
+        st.bar_chart(df["math_score"])
 
-    if st.checkbox("Show Raw Data"):
+        st.subheader("📊 Subject Comparison")
+        st.line_chart(df[["reading_score", "writing_score", "math_score"]])
+
+        st.subheader("📋 Data Preview")
         st.dataframe(df)
 
-    col1, col2 = st.columns(2)
+elif section == "Prediction + AI":
 
-    # Score Distribution
-    with col1:
-        st.subheader("Score Distribution")
-        fig, ax = plt.subplots()
-        ax.hist(df["final_score"], bins=10)
-        st.pyplot(fig)
+    st.title("🔮 Predict + AI Explanation")
 
-    # Study vs Score
-    with col2:
-        st.subheader("Hours Studied vs Score")
-        fig2, ax2 = plt.subplots()
-        ax2.scatter(df["hours_studied"], df["final_score"])
-        st.pyplot(fig2)
+    reading = st.slider("Reading Score", 0, 100, 50)
+    writing = st.slider("Writing Score", 0, 100, 50)
 
+    input_data = {
+        "reading_score": reading,
+        "writing_score": writing
+    }
 
-# ====================== PREDICTION ======================
-elif section == "Prediction":
+    if st.button("Predict"):
 
-    st.header("📥 Enter Student Details")
+        try:
+            prediction = predict_student(input_data)
 
-    hours = st.slider("Hours Studied", 0, 10)
-    attendance = st.slider("Attendance (%)", 0, 100)
-    parent_edu = st.selectbox("Parent Education Level", [0, 1, 2])
-    prev_score = st.slider("Previous Score", 0, 100)
+            st.success(f"🎯 Predicted Math Score: {prediction}")
 
-    if st.button("🚀 Predict Performance"):
+            explanation = explain_prediction(input_data, prediction)
 
-        data = [hours, attendance, parent_edu, prev_score]
-        result = predict_student(data)
+            st.subheader("🤖 AI Explanation")
+            st.info(explanation)
 
-        st.subheader("📊 Prediction Result")
-
-        st.success(f"Predicted Final Score: {result:.2f}")
-
-        # Performance Category
-        if result < 50:
-            st.error("⚠️ At Risk")
-        elif result < 75:
-            st.warning("🙂 Average")
-        else:
-            st.success("🎉 Excellent")
-
-        # ---------------- Weakness Detection ----------------
-        st.subheader("⚠️ Weakness Detection")
-
-        weaknesses = detect_weakness(hours, attendance, prev_score)
-
-        if weaknesses:
-            for w in weaknesses:
-                st.write(f"- {w}")
-        else:
-            st.success("No major weaknesses 🎉")
-
-        # ---------------- Study Advice ----------------
-        st.subheader("📚 Study Recommendation")
-
-        advice = get_study_advice(result)
-        st.write(advice)
-
-
-# ====================== INSIGHTS ======================
-elif section == "Insights":
-
-    st.header("🧠 Model Insights")
-
-    st.write("""
-    This model has learned that:
-
-    - 📌 Study hours strongly impact performance  
-    - 📌 Previous scores indicate consistency  
-    - 📌 Attendance affects discipline  
-    """)
-
-    st.info("💡 Tip: Focus on consistency rather than last-minute study.")
+        except:
+            st.error("⚠️ Train the model first!")
